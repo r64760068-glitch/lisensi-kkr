@@ -56,6 +56,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:0 0 4px}
 .uid{font:800 26px var(--head);letter-spacing:.01em;font-variant-numeric:tabular-nums;word-break:break-all}
 .pill{font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;white-space:nowrap}
 .p-ok{background:var(--okb);color:var(--ok)}.p-bad{background:var(--badb);color:var(--bad)}
+.pass-top .pill:not(.p-ok):not(.p-bad){background:var(--line);color:var(--mut)}
 .who{margin:2px 0 0;font-weight:600}
 .sub{color:var(--mut);font-size:13px;margin:2px 0 0}
 .pass-foot{position:relative;border-top:2px dashed var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px}
@@ -117,9 +118,16 @@ dialog::backdrop{background:rgba(10,6,24,.55)}
 
     <div id="oneForm" class="grid">
       <div class="full">
-        <label for="uid">Roblox UserId pembeli</label>
+        <label>Jenis akun pemilik game</label>
+        <div class="row" role="radiogroup" aria-label="Jenis akun pemilik game" style="margin-bottom:8px">
+          <label style="display:flex;align-items:center;gap:6px;width:auto;margin:0"><input type="radio" name="ctype" id="ctypeUser" value="user" checked style="width:auto">Akun pribadi</label>
+          <label style="display:flex;align-items:center;gap:6px;width:auto;margin:0"><input type="radio" name="ctype" id="ctypeGroup" value="group" style="width:auto">Grup komunitas</label>
+        </div>
+      </div>
+      <div class="full">
+        <label for="uid" id="uidLabel">Roblox UserId pembeli</label>
         <input id="uid" inputmode="numeric" placeholder="contoh: 10191272858" autocomplete="off">
-        <div class="hint">UserId ada di link profil Roblox: roblox.com/users/<b>angka ini</b>/profile. Isi akun pemilik game (creator), bukan nama tampilan.</div>
+        <div class="hint" id="uidHint">UserId ada di link profil Roblox: roblox.com/users/<b>angka ini</b>/profile. Isi akun pemilik game (creator), bukan nama tampilan.</div>
       </div>
       <div><label for="username">Username Roblox (opsional)</label><input id="username" autocomplete="off"></div>
       <div><label for="buyer">Nama pembeli</label><input id="buyer" autocomplete="off"></div>
@@ -129,7 +137,12 @@ dialog::backdrop{background:rgba(10,6,24,.55)}
     </div>
 
     <div id="bulkForm" class="hide">
-      <label for="bulk">Satu baris satu pembeli: UserId, nama pembeli</label>
+      <label>Jenis akun untuk semua baris di bawah ini</label>
+      <div class="row" role="radiogroup" aria-label="Jenis akun untuk tambah banyak" style="margin-bottom:8px">
+        <label style="display:flex;align-items:center;gap:6px;width:auto;margin:0"><input type="radio" name="bctype" id="bctypeUser" value="user" checked style="width:auto">Akun pribadi</label>
+        <label style="display:flex;align-items:center;gap:6px;width:auto;margin:0"><input type="radio" name="bctype" id="bctypeGroup" value="group" style="width:auto">Grup komunitas</label>
+      </div>
+      <label for="bulk">Satu baris satu pembeli: ID, nama pembeli</label>
       <textarea id="bulk" placeholder="10191272858, Riix&#10;123456789, Budi"></textarea>
       <div class="hint">ID yang sudah terdaftar dilewati otomatis.</div>
       <button id="bulkBtn" class="pri" style="width:100%;margin-top:10px">Aktifkan semua</button>
@@ -272,6 +285,7 @@ function render(){
     const top = el("div", "pass-top");
     top.appendChild(el("div", "uid", String(r.user_id)));
     top.appendChild(el("span", "pill " + (r.active ? "p-ok" : "p-bad"), r.active ? "Aktif permanen" : "Dicabut"));
+    top.appendChild(el("span", "pill", r.creator_type === "group" ? "Grup" : "Pribadi"));
     main.appendChild(top);
     const name = [r.buyer, r.username && "@" + r.username].filter(Boolean).join("  ");
     if (name) main.appendChild(el("p", "who", name));
@@ -283,7 +297,7 @@ function render(){
     const foot = el("div", "pass-foot");
     const b = (t, fn, c) => { const x = el("button", c, t); x.onclick = fn; foot.appendChild(x); return x; };
     b("Salin ID", e => copy(String(r.user_id), e.target));
-    b("Profil Roblox", () => window.open("https://www.roblox.com/users/" + r.user_id + "/profile", "_blank", "noopener"));
+    b(r.creator_type === "group" ? "Halaman Grup" : "Profil Roblox", () => window.open(r.creator_type === "group" ? "https://www.roblox.com/communities/" + r.user_id : "https://www.roblox.com/users/" + r.user_id + "/profile", "_blank", "noopener"));
     b("Ubah", () => openEdit(r));
     b(r.active ? "Cabut lisensi" : "Aktifkan lagi", () => patch(r.id, { active: !r.active }));
     if (delId === r.id){ b("Yakin hapus?", () => remove(r.id), "dng"); b("Batal", () => { delId = null; render(); }); }
@@ -305,12 +319,22 @@ function copy(t, btn){
 async function patch(id, obj){ const { error } = await sb.from("licenses").update(obj).eq("id", id); if (error) say("cfgWarn", error.message); else load(); }
 async function remove(id){ delId = null; const { error } = await sb.from("licenses").delete().eq("id", id); if (error) say("cfgWarn", error.message); else load(); }
 
+function ctypeLabel(){
+  const g = $("ctypeGroup").checked;
+  $("uidLabel").textContent = g ? "ID Grup komunitas" : "Roblox UserId pembeli";
+  $("uidHint").innerHTML = g
+    ? 'ID Grup ada di link komunitas: roblox.com/communities/<b>angka ini</b>/nama-grup. Isi ID grup, BUKAN UserId owner-nya.'
+    : 'UserId ada di link profil Roblox: roblox.com/users/<b>angka ini</b>/profile. Isi akun pemilik game (creator), bukan nama tampilan.';
+}
+$("ctypeUser").onchange = ctypeLabel; $("ctypeGroup").onchange = ctypeLabel;
+
 $("addBtn").onclick = async () => {
   const raw = $("uid").value.trim();
   if (!/^\d{1,15}$/.test(raw)) return say("addMsg", "UserId harus berupa angka saja.");
   $("addBtn").disabled = true;
   const { error } = await sb.from("licenses").insert({
-    user_id: Number(raw), username: $("username").value.trim() || null, buyer: $("buyer").value.trim() || null,
+    user_id: Number(raw), creator_type: $("ctypeGroup").checked ? "group" : "user",
+    username: $("username").value.trim() || null, buyer: $("buyer").value.trim() || null,
     contact: $("contact").value.trim() || null, note: $("note").value.trim() || null
   });
   $("addBtn").disabled = false;
@@ -325,7 +349,7 @@ $("bulkBtn").onclick = async () => {
   $("bulk").value.split("\n").forEach(line => {
     const l = line.trim(); if (!l) return;
     const [id, ...rest] = l.split(/[,\t]/);
-    if (/^\d{1,15}$/.test(id.trim())) items.push({ user_id: Number(id.trim()), buyer: rest.join(",").trim() || null }); else bad.push(l);
+    if (/^\d{1,15}$/.test(id.trim())) items.push({ user_id: Number(id.trim()), creator_type: $("bctypeGroup").checked ? "group" : "user", buyer: rest.join(",").trim() || null }); else bad.push(l);
   });
   if (!items.length) return say("addMsg", "Tidak ada baris yang valid. Format: UserId, nama pembeli.");
   $("bulkBtn").disabled = true;
@@ -355,8 +379,8 @@ $("eSave").onclick = async () => {
 
 $("csvBtn").onclick = () => {
   const esc = v => '"' + String(v ?? "").replace(/"/g, '""') + '"';
-  const head = ["user_id", "username", "buyer", "contact", "note", "status", "created_at", "last_check", "check_count"];
-  const lines = [head.join(",")].concat(rows.map(r => [r.user_id, r.username, r.buyer, r.contact, r.note, r.active ? "aktif" : "dicabut", r.created_at, r.last_check, r.check_count].map(esc).join(",")));
+  const head = ["user_id", "creator_type", "username", "buyer", "contact", "note", "status", "created_at", "last_check", "check_count"];
+  const lines = [head.join(",")].concat(rows.map(r => [r.user_id, r.creator_type, r.username, r.buyer, r.contact, r.note, r.active ? "aktif" : "dicabut", r.created_at, r.last_check, r.check_count].map(esc).join(",")));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
   a.download = "lisensi-kkr-v3.csv"; a.click(); URL.revokeObjectURL(a.href);
